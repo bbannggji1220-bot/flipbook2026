@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>나만의 플립북</title>
+<meta name="description" content="캔바 링크로 책처럼 넘겨 보는 플립북을 만들고, 내 책 링크를 NFC 태그에 담아요.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+:root{
+  --bg:#f6f1e7; --card:#fffdf8; --ink:#2b2520; --muted:#7a6f63; --line:#e5dccd;
+  --accent:#b5532f; --accent-ink:#fff; --soft:#f1e7d6; --ok:#2f7a4f; --err:#b3261e;
+  --desk1:#3b2a1f; --desk2:#1d140e;
+  --serif:"Gowun Batang", "Noto Serif KR", serif;
+  --sans:"IBM Plex Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#1b1714; --card:#26201b; --ink:#f1e9dc; --muted:#b3a593; --line:#3d342c;
+    --accent:#e07a4f; --accent-ink:#1b1714; --soft:#322a23; --ok:#6fcf97; --err:#ff8a80;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1b1714; --card:#26201b; --ink:#f1e9dc; --muted:#b3a593; --line:#3d342c;
+  --accent:#e07a4f; --accent-ink:#1b1714; --soft:#322a23; --ok:#6fcf97; --err:#ff8a80;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+
+/* ───────── 만들기 화면 ───────── */
+.maker{max-width:980px;margin:0 auto;padding:28px 16px 60px}
+.maker header{margin-bottom:22px}
+.maker h1{font-family:var(--serif);font-size:clamp(26px,5vw,36px);margin:0 0 6px;letter-spacing:-.5px}
+.maker header p{margin:0;color:var(--muted);line-height:1.6}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;align-items:start}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.field{margin-bottom:18px}
+.field label{display:block;font-weight:600;margin-bottom:6px}
+.field .num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:13px;margin-right:6px;vertical-align:1px}
+.field input[type=text],.field input[type=url],.field input[type=number]{
+  width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);outline:none;font-size:16px}
+.field input:focus{border-color:var(--accent)}
+.help{font-size:13.5px;color:var(--muted);margin-top:6px;line-height:1.55}
+.msg{font-size:13.5px;margin-top:6px;line-height:1.5}
+.msg.err{color:var(--err)} .msg.ok{color:var(--ok)}
+details.how{margin-top:8px;font-size:13.5px;color:var(--muted)}
+details.how summary{cursor:pointer;color:var(--accent);font-weight:500}
+details.how ol{margin:8px 0 0;padding-left:20px;line-height:1.7}
+.shorthelp{margin-top:8px;padding:12px 14px;border-radius:12px;border:2px solid #ff6a2b;background:var(--soft);font-size:14px;line-height:1.6}
+.shorthelp .sh-title{font-weight:700;margin-bottom:4px}
+.shorthelp ol{margin:4px 0 10px;padding-left:20px}
+.shorthelp a.btn{text-decoration:none;padding:10px 14px;font-size:14.5px;background:var(--card);border:1.5px solid var(--line)}
+.how.guide{margin-top:10px;font-size:13.5px;color:var(--muted)}
+.guide-title{color:var(--accent);font-weight:600;margin-bottom:2px}
+.guide ol{margin:6px 0 0;padding-left:20px;line-height:1.7}
+.shot{margin:10px 0 4px;padding:0}
+.shot-img{position:relative;max-width:396px;border-radius:10px;border:1px solid var(--line);background:#fff;margin-top:12px}
+.shot-img img{display:block;width:100%;height:auto;border-radius:10px}
+.shot-img.wide{max-width:560px}
+.mark{position:absolute;border:2.5px dashed #ff6a2b;border-radius:10px;pointer-events:none}
+.mark i{position:absolute;left:-2px;top:-2px;transform:translate(-35%,-45%);font-style:normal;background:#ff6a2b;color:#fff;
+  font-size:12px;font-weight:700;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;line-height:1}
+.shot figcaption{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;color:var(--ink)}
+.shot figcaption b{color:#ff6a2b}
+.warn{margin-top:6px;padding:9px 11px;border-radius:9px;background:var(--soft);color:var(--ink);line-height:1.55}
+.who{display:grid;grid-template-columns:1fr 1fr 1fr 2fr;gap:8px}
+.who .mini{display:block;margin:0;font-weight:500;font-size:13px;color:var(--muted)}
+.who .mini span{display:block;margin-bottom:4px}
+.who input{padding:12px 10px!important;text-align:center}
+.who .name input{text-align:left}
+@media (max-width:380px){.who{grid-template-columns:1fr 1fr 1fr}.who .name{grid-column:1/-1}}
+.sheet-msg{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:14.5px;line-height:1.55}
+.sheet-msg.ok{color:var(--ok)} .sheet-msg.err{color:var(--err)}
+.sheet-msg button{margin-left:6px;border:1.5px solid currentColor;background:transparent;color:inherit;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:13.5px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 12px;cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{border-color:var(--accent);background:var(--soft);font-weight:600}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches button{width:34px;height:34px;border-radius:50%;border:3px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.swatches button[aria-pressed=true]{border-color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:13px 18px;font-weight:600;cursor:pointer;font-size:15.5px}
+.btn.primary{background:var(--accent);color:var(--accent-ink);width:100%;font-size:17px;padding:15px}
+.btn.ghost{background:var(--soft);color:var(--ink)}
+.btn:active{transform:translateY(1px)}
+.preview-wrap{position:sticky;top:16px}
+.preview-wrap h2,.result h2{font-size:15px;color:var(--muted);font-weight:600;margin:0 0 12px}
+.mini-book{margin:0 auto;width:min(260px,70%);filter:drop-shadow(0 14px 22px rgba(0,0,0,.25))}
+.mini-book .cover{position:relative;border-radius:3px 8px 8px 3px}
+.result{margin-top:22px}
+.linkbox{display:flex;gap:8px}
+.linkbox input{flex:1;min-width:0;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);font-size:13px;font-family:ui-monospace,Consolas,monospace}
+.qr-area{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:16px}
+.qr-area .actions{justify-content:center}
+.btn.primary-sm{background:var(--accent);color:var(--accent-ink)}
+.qr{background:#fff;border-radius:12px;padding:8px;width:210px}
+.qr svg{display:block;width:100%;height:auto}
+.badge{display:inline-block;font-size:12.5px;padding:3px 9px;border-radius:99px;background:var(--soft);font-weight:600}
+.nfc-steps{margin:8px 0 0;padding-left:20px;line-height:1.75;font-size:14px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.preview-ov{position:fixed;inset:0;z-index:90;background:#1d140e}
+.preview-ov iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#previewClose{position:absolute;z-index:2;top:calc(10px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));
+  border:0;border-radius:99px;padding:10px 16px;background:#fffdf8;color:#2b2520;font-weight:700;font-size:15px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;transition:.25s;pointer-events:none;z-index:99}
+.toast.show{opacity:1;transform:translateX(-50%)}
+
+/* ───────── 표지 (공통) ───────── */
+.cover{
+  --c1:#22365a; --c2:#e9d8a6;
+  width:100%;height:100%;background:var(--c1);color:var(--c2);overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  padding:12% 12% 10% 16%;
+  background-image:
+    linear-gradient(90deg,rgba(0,0,0,.35) 0,rgba(0,0,0,.08) 5%,rgba(255,255,255,.10) 6.5%,rgba(0,0,0,0) 9%),
+    repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 2px,rgba(0,0,0,.025) 2px 4px),
+    radial-gradient(120% 90% at 70% 20%,rgba(255,255,255,.12),rgba(0,0,0,.18));
+  container-type:size;
+}
+.cover::before{content:"";position:absolute;inset:6% 6% 6% 11%;border:1.5px solid currentColor;opacity:.45;border-radius:2px;pointer-events:none}
+.cover .orn{font-size:6cqmin;opacity:.75;letter-spacing:.4em;margin-bottom:6cqmin}
+.cover .t{font-family:var(--serif);font-weight:700;font-size:11cqmin;line-height:1.25;word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.02em}
+.cover .rule{width:22cqmin;height:1.5px;background:currentColor;opacity:.6;margin:7cqmin auto}
+.cover .a{font-family:var(--serif);font-size:5.4cqmin;opacity:.92}
+.cover .a small{display:block;font-size:.72em;opacity:.7;margin-bottom:1.2cqmin;letter-spacing:.2em}
+.cover.empty .t{opacity:.45}
+
+/* ───────── 읽기 화면 ───────── */
+.reader{position:fixed;inset:0;display:flex;flex-direction:column;
+  background:radial-gradient(120% 80% at 50% 30%,var(--desk1),var(--desk2));color:#f3e9da;overflow:hidden;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+.book{position:relative;perspective:2400px}
+.book::after{ /* 책 옆면(종이 두께) */
+  content:"";position:absolute;top:1.2%;bottom:1.2%;right:-7px;width:7px;border-radius:0 3px 3px 0;
+  background:repeating-linear-gradient(90deg,#efe6d4 0 1px,#d9cdb6 1px 2px);box-shadow:2px 0 6px rgba(0,0,0,.35)}
+.book.ended::after{opacity:0}
+.shadow{position:absolute;inset:3% -2% -4% 2%;background:rgba(0,0,0,.55);filter:blur(22px);border-radius:12px;z-index:0}
+.leaf{position:absolute;inset:0;transform-origin:left center;transform-style:preserve-3d;
+  transition:transform .85s cubic-bezier(.35,.15,.2,1);will-change:transform}
+.leaf.turned{transform:rotateY(-180deg)}
+.leaf.gone{visibility:hidden}
+.leaf.fast{transition-duration:.35s}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;border-radius:2px 6px 6px 2px}
+.face.back{transform:rotateY(180deg);border-radius:6px 2px 2px 6px;
+  background:linear-gradient(270deg,rgba(0,0,0,.18),rgba(0,0,0,0) 8%),#f7f0e2}
+.face.front::after{ /* 넘길 때 그림자 */
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .85s;
+  background:linear-gradient(90deg,rgba(0,0,0,0) 40%,rgba(0,0,0,.35))}
+.leaf.turning .face.front::after{opacity:1}
+.paper{position:absolute;inset:0;background:#fffdf8;
+  background-image:linear-gradient(90deg,rgba(0,0,0,.16),rgba(0,0,0,0) 4%)}
+.paper iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent}
+.paper.locked iframe{pointer-events:none}
+.loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#9a8b78;font-size:14px}
+.spin{width:28px;height:28px;border-radius:50%;border:3px solid #e4d8c4;border-top-color:#b5532f;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.endpaper{position:absolute;inset:0;background:
+  radial-gradient(circle at 25% 25%,rgba(255,255,255,.18) 0 2px,transparent 3px) 0 0/22px 22px,
+  radial-gradient(circle at 75% 75%,rgba(255,255,255,.12) 0 2px,transparent 3px) 0 0/22px 22px,var(--ep,#22365a)}
+.backcover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:12%;container-type:size}
+.backcover .fin{font-family:var(--serif);font-size:13cqmin;font-weight:700}
+.backcover .meta{font-family:var(--serif);font-size:4.6cqmin;opacity:.85;line-height:1.6;word-break:keep-all}
+.backcover button{margin-top:4cqmin;border:1.5px solid currentColor;background:transparent;color:inherit;border-radius:99px;padding:10px 18px;cursor:pointer;font-size:15px}
+.tapzone{position:absolute;inset:0;z-index:500;cursor:pointer;touch-action:pan-y}
+.hint{position:absolute;left:50%;bottom:-44px;transform:translateX(-50%);white-space:nowrap;font-size:14px;opacity:.85;animation:bob 1.8s ease-in-out infinite}
+@keyframes bob{50%{transform:translateX(-50%) translateY(-4px)}}
+.bar{flex:none;display:flex;align-items:center;justify-content:center;gap:14px;padding:10px 16px 16px;min-height:64px}
+.bar button{width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:inherit;font-size:20px;cursor:pointer;display:grid;place-items:center}
+.bar button:disabled{opacity:.3;cursor:default}
+.bar .count{min-width:88px;text-align:center;font-size:15px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.bar .pill{width:auto;border-radius:99px;padding:0 16px;font-size:14px}
+.top{position:absolute;top:calc(10px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));z-index:600;display:flex;gap:8px}
+.top button,.top a{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#f3e9da;display:grid;place-items:center;cursor:pointer;text-decoration:none;font-size:17px}
+.errorbox{margin:auto;max-width:360px;text-align:center;padding:24px;line-height:1.7}
+@media (prefers-reduced-motion: reduce){.leaf{transition-duration:.01s}.hint{animation:none}}
+</style>
+</head>
+<body>
+
+<!-- ───────── 만들기 화면 ───────── -->
+<main class="maker" id="maker" hidden>
+  <header>
+    <h1>📖 나만의 플립북 만들기</h1>
+    <p>캔바로 만든 작품 링크와 책 제목, 지은이를 넣으면 책처럼 넘겨 보는 <b>내 책 링크</b>가 만들어져요.<br>그 링크를 NFC 태그에 넣으면, 태그를 찍었을 때 바로 내 책이 열려요.</p>
+  </header>
+
+  <div class="grid">
+    <form class="card" id="form" novalidate>
+      <div class="field">
+        <label for="canva"><span class="num">1</span>캔바 링크</label>
+        <input type="url" id="canva" placeholder="https://www.canva.com/design/.../view" autocomplete="off" inputmode="url">
+        <div class="msg" id="canvaMsg"></div>
+        <div class="shorthelp" id="shortHelp" hidden>
+          <div class="sh-title">🔗 짧은 링크(canva.link)는 한 번만 더 바꿔 주세요</div>
+          <ol>
+            <li>아래 <b>내 캔바 작품 열기</b> 버튼을 눌러요. (새 탭이 열려요)</li>
+            <li>열린 화면 <b>맨 위 주소창</b>을 눌러 <b>https://www.canva.com/design/…</b> 로 시작하는 <b>긴 주소</b>를 전체 복사해요.</li>
+            <li>이 칸으로 돌아와 원래 링크를 지우고 <b>긴 주소를 붙여넣어요.</b></li>
+          </ol>
+          <a class="btn ghost" id="shortOpen" href="#" target="_blank" rel="noopener">내 캔바 작품 열기 ↗</a>
+        </div>
+        <div class="how guide">
+          <div class="guide-title">📋 캔바 링크는 이렇게 복사해요</div>
+          <ol>
+            <li>캔바에서 내 작품을 열고 오른쪽 위 <b>공유</b> 버튼을 눌러요.</li>
+            <li><b>액세스 레벨</b>을 아래 사진처럼 맞춰요.</li>
+          </ol>
+          <figure class="shot">
+            <div class="shot-img">
+              <img src="canva-share.png" alt="캔바 공유 창: 액세스 레벨을 '링크가 있는 모든 사용자', '보기 가능'으로 고르는 화면" width="396" height="92">
+              <span class="mark" style="left:14%;top:37%;width:54%;height:58%"><i>①</i></span>
+              <span class="mark" style="left:71%;top:37%;width:28%;height:58%"><i>②</i></span>
+            </div>
+            <figcaption>
+              <span><b>①</b> ‘링크가 있는 모든 사용자’ 선택</span>
+              <span><b>②</b> ‘보기 가능’ 선택</span>
+            </figcaption>
+          </figure>
+          <ol start="3">
+            <li>공유 창을 닫고, <b>주소창의 주소를 복사하세요.</b></li>
+          </ol>
+          <figure class="shot">
+            <div class="shot-img wide">
+              <img src="canva-address.png" alt="브라우저 주소창에 canva.com/design/…/edit 주소가 보이는 화면" width="532" height="39">
+              <span class="mark" style="left:6%;top:6%;width:88%;height:88%"><i>③</i></span>
+            </div>
+            <figcaption>
+              <span><b>③</b> 주소창을 한 번 눌러 주소 전체를 선택하고 <b>복사</b>(Ctrl+C)</span>
+            </figcaption>
+          </figure>
+          <ol start="4">
+            <li>복사한 주소를 위 칸에 <b>붙여넣기</b>(Ctrl+V) 해요.</li>
+          </ol>
+          <div class="warn">⚠️ ②를 <b>‘편집 가능’</b>으로 두면 친구가 내 작품을 고칠 수 있어서 넣을 수 없어요. 꼭 <b>‘보기 가능’</b>으로 바꿔 주세요.</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="title"><span class="num">2</span>책 제목</label>
+        <input type="text" id="title" maxlength="40" placeholder="예) 별을 모으는 아이" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <label><span class="num">3</span>지은이</label>
+        <div class="who">
+          <label class="mini"><span>학년</span><input type="number" id="grade" min="1" max="6" inputmode="numeric"></label>
+          <label class="mini"><span>반</span><input type="number" id="cls" min="1" max="30" inputmode="numeric"></label>
+          <label class="mini"><span>번호</span><input type="number" id="num" min="1" max="60" inputmode="numeric"></label>
+          <label class="mini name"><span>이름</span><input type="text" id="author" maxlength="20" placeholder="김하늘" autocomplete="off"></label>
+        </div>
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label for="pages"><span class="num">4</span>쪽 수</label>
+          <input type="number" id="pages" min="1" max="99" value="8" inputmode="numeric">
+          <div class="help">캔바 작품의 페이지 개수</div>
+        </div>
+        <div class="field">
+          <label>책 모양</label>
+          <div class="seg" id="ratioSeg">
+            <button type="button" data-v="p" aria-pressed="true">세로</button>
+            <button type="button" data-v="s" aria-pressed="false">정사각형</button>
+            <button type="button" data-v="l" aria-pressed="false">가로</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>표지 색</label>
+        <div class="swatches" id="swatches"></div>
+      </div>
+
+      <details class="how" style="margin:-4px 0 18px">
+        <summary>페이지가 넘어가지 않을 때 (넘김 방식)</summary>
+        <div class="seg" id="modeSeg" style="margin-top:10px">
+          <button type="button" data-v="b" aria-pressed="true">책처럼 넘기기 (기본)</button>
+          <button type="button" data-v="c" aria-pressed="false">캔바 화살표로 넘기기</button>
+        </div>
+        <div class="help">책을 펼쳤는데 모든 쪽이 1쪽으로만 보이면 ‘캔바 화살표로 넘기기’를 골라 주세요.</div>
+      </details>
+
+      <button class="btn primary" type="submit" id="submitBtn">내 책 링크 만들기 ✨</button>
+      <div class="msg err" id="formMsg"></div>
+    </form>
+
+    <div class="preview-wrap">
+      <div class="card">
+        <h2>표지 미리보기</h2>
+        <div class="mini-book" id="miniBook"></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="card result" id="result" hidden>
+    <div class="sheet-msg" id="sheetMsg" hidden></div>
+    <div class="qr-area">
+      <div class="qr" id="qr"></div>
+      <div class="actions">
+        <button class="btn primary-sm" type="button" id="qrDownBtn">⬇️ QR코드 사진으로 받기</button>
+        <button class="btn ghost" type="button" id="openBtn">📖 내 책 열어 보기</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ───────── 읽기 화면 ───────── -->
+<div class="reader" id="reader" hidden>
+  <div class="top" id="topBtns">
+    <button type="button" id="fsBtn" title="전체 화면" aria-label="전체 화면">⛶</button>
+  </div>
+  <div class="stage" id="stage">
+    <div class="book" id="book">
+      <div class="shadow"></div>
+      <div class="tapzone" id="tapzone" aria-hidden="true"></div>
+      <div class="hint" id="hint">👆 표지를 눌러 책을 펼쳐요</div>
+    </div>
+  </div>
+  <div class="bar" id="bar">
+    <button type="button" id="prevBtn" aria-label="이전 쪽">‹</button>
+    <div class="count" id="count">표지</div>
+    <button type="button" id="nextBtn" aria-label="다음 쪽">›</button>
+  </div>
+</div>
+
+<!-- 만들기 화면에서 '내 책 열어 보기'를 눌렀을 때 뜨는 미리보기 -->
+<div class="preview-ov" id="previewOv" hidden>
+  <button type="button" id="previewClose">← 만들기로 돌아가기</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  /* ★ 선생님 설정: 구글 시트 Apps Script '웹 앱 URL'을 따옴표 안에 붙여넣으세요.
+     비워 두면 시트로 보내지 않고 책 링크만 만들어요. */
+  const SHEET_URL = 'https://script.google.com/macros/s/AKfycbzg99NEFZYtM4OD1ztVsgtZbT1-tR0fNcnZOToqCwTyhqZyoUpGyOZtgvDpeSAeOBnA/exec';
+
+  const PALETTES = [
+    ['#22365a','#e9d8a6'], ['#2f5d50','#f3ead2'], ['#7a2e3a','#f6e3cf'], ['#d9a441','#3a2a10'],
+    ['#6fa8c9','#142b3b'], ['#7d6bb3','#fbf5ff'], ['#e07a5f','#fff4e6'], ['#33302d','#e9d8a6'],
+  ];
+  const RATIOS = { p: 1/1.4142, s: 1, l: 16/9 };
+  const $ = (id) => document.getElementById(id);
+
+  /* ── 링크 인코딩: 한글도 짧게 담기 위해 UTF-8 → base64url ── */
+  const b64e = (str) => {
+    const bytes = new TextEncoder().encode(str);
+    let bin = ''; bytes.forEach(b => bin += String.fromCharCode(b));
+    return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  };
+  const b64d = (s) => {
+    s = s.replace(/-/g,'+').replace(/_/g,'/'); while (s.length % 4) s += '=';
+    return new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
+  };
+  const clean = (s) => String(s || '').replace(/[\r\n]+/g, ' ').trim();
+
+  function encodeBook(b) {
+    return b64e(['1', b.path, b.title, b.author, b.pages, b.ratio + b.color + b.mode].join('\n'));
+  }
+  function decodeBook(s) {
+    const f = b64d(s).split('\n');
+    if (f[0] !== '1' || f.length < 6) throw new Error('bad');
+    const opt = f[5] || 'p0b';
+    const b = { path: f[1], title: f[2], author: f[3], pages: Math.max(1, Math.min(99, parseInt(f[4], 10) || 1)),
+      ratio: RATIOS[opt[0]] ? opt[0] : 'p', color: Math.min(PALETTES.length - 1, parseInt(opt[1], 10) || 0), mode: opt[2] === 'c' ? 'c' : 'b' };
+    if (!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)?$/.test(b.path)) throw new Error('bad path');
+    return b;
+  }
+
+  /* ── 캔바 링크 해석 ── */
+  function parseCanva(raw) {
+    const s = clean(raw);
+    if (!s) return { error: '캔바 링크를 넣어 주세요.' };
+    const short = s.match(/https?:\/\/canva\.link\/[A-Za-z0-9_-]+/i);
+    if (short) return { short: short[0], error: '짧은 링크는 한 번만 더 바꿔야 해요. 아래 순서대로 해 주세요.' };
+    const m = s.match(/canva\.com\/design\/([A-Za-z0-9_-]+)(?:\/([A-Za-z0-9_-]+))?\/(view|edit|watch)/i);
+    if (!m) return { error: '캔바 작품 링크가 아닌 것 같아요. 캔바의 공유 → 링크 복사로 나온 링크를 넣어 주세요.' };
+    return { path: m[2] ? m[1] + '/' + m[2] : m[1] };
+  }
+  const embedUrl = (path, page) => `https://www.canva.com/design/${path}/view?embed` + (page > 1 ? `#${page}` : '');
+
+  /* ── 표지 그리기 (만들기 미리보기 + 읽기 화면 공통) ── */
+  function coverHTML(title, author, color) {
+    const [c1, c2] = PALETTES[color] || PALETTES[0];
+    const esc = (t) => t.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+    const empty = !title;
+    return `<div class="cover${empty ? ' empty' : ''}" style="--c1:${c1};--c2:${c2}">
+      <div class="orn">✦ ✦ ✦</div>
+      <div class="t">${esc(title || '책 제목')}</div>
+      <div class="rule"></div>
+      <div class="a"><small>지은이</small>${esc(author || '이름')}</div>
+    </div>`;
+  }
+
+  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1800); };
+
+  /* ═════════ 만들기 화면 ═════════ */
+  function initMaker() {
+    $('maker').hidden = false;
+    if (SHEET_URL) $('submitBtn').textContent = '내 책 만들고 선생님께 제출하기 ✨';
+    const state = { ratio: 'p', color: 0, mode: 'b' };
+
+    const sw = $('swatches');
+    PALETTES.forEach(([c1], i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.style.background = c1; b.setAttribute('aria-label', `표지 색 ${i + 1}`);
+      b.setAttribute('aria-pressed', i === 0); b.onclick = () => { state.color = i; [...sw.children].forEach((x, j) => x.setAttribute('aria-pressed', j === i)); renderPreview(); };
+      sw.appendChild(b);
+    });
+    const seg = (id, key) => $(id).querySelectorAll('button').forEach(btn => btn.onclick = () => {
+      state[key] = btn.dataset.v; $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === btn)); renderPreview();
+    });
+    seg('ratioSeg', 'ratio'); seg('modeSeg', 'mode');
+
+    function renderPreview() {
+      const mb = $('miniBook');
+      mb.style.aspectRatio = RATIOS[state.ratio];
+      mb.innerHTML = coverHTML(clean($('title').value), clean($('author').value), state.color);
+      $('result').hidden = true;
+    }
+    ['title', 'author', 'pages'].forEach(id => $(id).addEventListener('input', renderPreview));
+    $('canva').addEventListener('input', () => {
+      $('result').hidden = true;
+      const v = $('canva').value.trim(); const msg = $('canvaMsg');
+      if (!v) { msg.textContent = ''; msg.className = 'msg'; $('shortHelp').hidden = true; return; }
+      const r = parseCanva(v);
+      $('shortHelp').hidden = !r.short;
+      if (r.short) $('shortOpen').href = r.short;
+      msg.textContent = r.short ? '' : (r.error || '좋아요! 캔바 링크를 확인했어요.'); msg.className = 'msg ' + (r.error ? 'err' : 'ok');
+    });
+    renderPreview();
+
+    let currentUrl = '';
+    $('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fm = $('formMsg'); fm.textContent = '';
+      const c = parseCanva($('canva').value);
+      const title = clean($('title').value), author = clean($('author').value);
+      const grade = parseInt($('grade').value, 10), cls = parseInt($('cls').value, 10), num = parseInt($('num').value, 10);
+      const pages = parseInt($('pages').value, 10);
+      let err = c.error || (!title && '책 제목을 넣어 주세요.')
+        || ((!grade || grade < 1 || grade > 6) && '학년을 넣어 주세요.')
+        || ((!cls || cls < 1) && '반을 넣어 주세요.')
+        || ((!num || num < 1) && '번호를 넣어 주세요.')
+        || (!author && '이름을 넣어 주세요.')
+        || ((!pages || pages < 1 || pages > 99) && '쪽 수는 1~99 사이로 넣어 주세요.');
+      if (err) { fm.textContent = err; return; }
+
+      const base = location.href.split('#')[0].split('?')[0];
+      currentUrl = base + '#b=' + encodeBook({ path: c.path, title, author, pages, ratio: state.ratio, color: state.color, mode: state.mode });
+      const q = $('qr'); q.innerHTML = '';
+      try { const qr = qrcode(0, 'M'); qr.addData(currentUrl); qr.make(); q.innerHTML = qr.createSvgTag(4, 8); q.hidden = false; $('qrDownBtn').hidden = false; }
+      catch { q.hidden = true; $('qrDownBtn').hidden = true; }
+
+      $('result').hidden = false;
+      $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      lastSubmission = { grade, cls, num, name: author, title, pages,
+        canva: `https://www.canva.com/design/${c.path}/view`, book: currentUrl };
+      sendToSheet();
+    });
+
+    /* ── 선생님 구글 시트로 제출 ── */
+    let lastSubmission = null, sending = false;
+    async function sendToSheet() {
+      const box = $('sheetMsg');
+      if (!SHEET_URL || !lastSubmission) { box.hidden = true; return; }
+      if (sending) return; sending = true;
+      box.hidden = false; box.className = 'sheet-msg'; box.textContent = '📤 선생님께 제출하는 중…';
+      try {
+        const res = await fetch(SHEET_URL, { method: 'POST', body: JSON.stringify(lastSubmission) }); // text/plain 이라 바로 보낼 수 있어요
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '저장 실패');
+        box.className = 'sheet-msg ok';
+        box.textContent = data.updated ? '✅ 선생님께 다시 제출했어요. (전에 낸 내용이 새 내용으로 바뀌었어요)' : '✅ 선생님께 제출했어요!';
+      } catch (e) {
+        box.className = 'sheet-msg err';
+        box.innerHTML = '⚠️ 제출이 안 됐어요. 인터넷을 확인하고 다시 눌러 보세요. <button type="button">다시 제출</button>';
+        box.querySelector('button').onclick = sendToSheet;
+      } finally { sending = false; }
+    }
+
+    /* ── QR코드 사진(PNG) 저장: QR 아래에 책 제목과 학년·반·번호·이름을 함께 넣어요 ── */
+    $('qrDownBtn').onclick = async () => {
+      const s = lastSubmission; if (!s) return;
+      try { await document.fonts.ready; } catch {}
+      const qr = qrcode(0, 'M'); qr.addData(currentUrl); qr.make();
+      const n = qr.getModuleCount(), cell = 12, pad = cell * 4, size = n * cell + pad * 2, textH = 120;
+      const cv = document.createElement('canvas'); cv.width = size; cv.height = size + textH;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillStyle = '#000';
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(pad + c * cell, pad + r * cell, cell, cell);
+      const fitText = (text, weight, px, y) => {
+        let f = px; do { ctx.font = `${weight} ${f}px "Gowun Batang", "IBM Plex Sans KR", serif`; f -= 1; } while (ctx.measureText(text).width > size - 40 && f > 12);
+        ctx.fillText(text, size / 2, y);
+      };
+      ctx.textAlign = 'center'; ctx.fillStyle = '#2b2520';
+      fitText(s.title, 700, 34, size + 28);
+      ctx.fillStyle = '#6b6158';
+      fitText(`${s.grade}학년 ${s.cls}반 ${s.num}번 ${s.name}`, 400, 24, size + 72);
+      const a = document.createElement('a');
+      a.download = `플립북QR_${s.grade}-${s.cls}-${s.num}_${s.name}.png`.replace(/[\\/:*?"<>|]/g, '');
+      a.href = cv.toDataURL('image/png');
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('QR코드 사진을 저장했어요!');
+    };
+    // 미리보기: 같은 화면 위에 책을 띄우고, '돌아가기'나 휴대폰 뒤로가기로 닫아요 (입력한 내용은 그대로)
+    // (iframe 주소를 바꾸면 뒤로가기 기록이 꼬여서, 열 때마다 새 iframe을 만들어요)
+    const ov = $('previewOv');
+    const closePreview = () => { ov.hidden = true; ov.querySelector('iframe')?.remove(); document.body.style.overflow = ''; };
+    $('openBtn').onclick = () => {
+      ov.querySelector('iframe')?.remove();
+      const f = document.createElement('iframe');
+      f.title = '내 책 미리 보기'; f.allow = 'fullscreen'; f.allowFullscreen = true; f.src = currentUrl;
+      ov.prepend(f); ov.hidden = false; document.body.style.overflow = 'hidden';
+      history.pushState({ preview: 1 }, '');
+    };
+    $('previewClose').onclick = () => (history.state && history.state.preview) ? history.back() : closePreview();
+    addEventListener('popstate', () => { if (!ov.hidden) closePreview(); });
+  }
+
+  /* ═════════ 읽기 화면 ═════════ */
+  function initReader(b) {
+    $('reader').hidden = false;
+    document.title = b.title + ' · ' + b.author;
+    const book = $('book'), stage = $('stage'), tap = $('tapzone');
+    const aspect = RATIOS[b.ratio];
+    const [c1] = PALETTES[b.color];
+    const bookMode = b.mode === 'b';
+
+    // 낱장(leaf) 만들기: [표지, 1쪽 … n쪽, 뒤표지]  (캔바 모드: [표지, 캔바 화면])
+    const leaves = [];
+    const addLeaf = (frontHTML, backHTML) => {
+      const el = document.createElement('div'); el.className = 'leaf';
+      el.innerHTML = `<div class="face front">${frontHTML}</div><div class="face back">${backHTML || ''}</div>`;
+      el.addEventListener('transitionend', (e) => {
+        if (e.target !== el || e.propertyName !== 'transform') return;
+        el.classList.remove('turning');
+        if (el.classList.contains('turned')) el.classList.add('gone');
+      });
+      book.insertBefore(el, tap); leaves.push(el); return el;
+    };
+    addLeaf(coverHTML(b.title, b.author, b.color), `<div class="endpaper" style="--ep:${c1}"></div>`);
+    if (bookMode) {
+      for (let p = 1; p <= b.pages; p++) addLeaf(`<div class="paper locked" data-page="${p}"></div>`);
+      const esc = (t) => t.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+      const [bc1, bc2] = PALETTES[b.color];
+      addLeaf(`<div class="endpaper" style="--ep:${bc1}"></div><div class="backcover" style="color:${bc2}">
+        <div class="fin">끝</div><div class="meta">『${esc(b.title)}』<br>지은이 ${esc(b.author)}</div>
+        <button type="button" id="restartBtn">처음부터 다시 보기</button></div>`);
+    } else {
+      addLeaf(`<div class="paper" data-page="0"></div>`);
+    }
+    const N = leaves.length;
+    leaves.forEach((el, i) => el.style.zIndex = N - i);
+
+    let cur = 0; // 지금 보이는 낱장 번호
+
+    // 캔바 쪽은 근처 쪽만 불러와서 휴대폰도 가볍게
+    function loadNear() {
+      leaves.forEach((el, i) => {
+        const paper = el.querySelector('.paper'); if (!paper) return;
+        const p = +paper.dataset.page;
+        const near = i >= cur - 1 && i <= cur + 2;
+        const far = i < cur - 3 || i > cur + 4;
+        if (near && !paper.dataset.loaded) {
+          paper.dataset.loaded = '1';
+          paper.innerHTML = `<div class="loading"><div class="spin"></div>${p ? p + '쪽 불러오는 중…' : '불러오는 중…'}</div>
+            <iframe src="${embedUrl(b.path, p)}" allow="fullscreen" allowfullscreen title="${p ? p + '쪽' : '캔바 작품'}" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+        } else if (far && paper.dataset.loaded) {
+          delete paper.dataset.loaded; paper.innerHTML = '';
+        }
+      });
+    }
+
+    function update() {
+      const last = N - 1;
+      $('prevBtn').disabled = cur === 0;
+      $('nextBtn').disabled = cur >= last;
+      $('hint').hidden = cur !== 0;
+      book.classList.toggle('ended', bookMode && cur === last);
+      if (bookMode) {
+        $('count').textContent = cur === 0 ? '표지' : cur === last ? '끝' : `${cur} / ${b.pages}`;
+        tap.hidden = cur === last; // 뒤표지에서는 '다시 보기' 버튼을 누를 수 있게
+      } else {
+        $('count').textContent = cur === 0 ? '표지' : '캔바 화살표로 넘겨요';
+        tap.hidden = cur !== 0; // 펼친 뒤에는 캔바 화면을 직접 조작
+        $('nextBtn').hidden = cur !== 0;
+        $('prevBtn').classList.toggle('pill', cur !== 0);
+        $('prevBtn').textContent = cur === 0 ? '‹' : '‹ 표지';
+      }
+      loadNear();
+    }
+
+    function next() {
+      if (cur >= N - 1) return;
+      const el = leaves[cur];
+      el.classList.remove('gone'); el.classList.add('turning', 'turned');
+      cur++; update();
+    }
+    function prev() {
+      if (cur <= 0) return;
+      const el = leaves[cur - 1];
+      el.classList.remove('gone'); void el.offsetWidth;
+      el.classList.add('turning'); el.classList.remove('turned');
+      cur--; update();
+    }
+    function restart() {
+      const steps = cur; if (!steps) return;
+      const gap = Math.min(140, 1200 / steps);
+      for (let k = 0; k < steps; k++) {
+        setTimeout(() => {
+          const el = leaves[cur - 1]; if (!el) return;
+          el.classList.add('fast'); el.classList.remove('gone'); void el.offsetWidth;
+          el.classList.remove('turned'); cur--; update();
+          setTimeout(() => el.classList.remove('fast'), 400);
+        }, k * gap);
+      }
+    }
+
+    $('nextBtn').onclick = next; $('prevBtn').onclick = prev;
+    book.addEventListener('click', (e) => { if (e.target.id === 'restartBtn') restart(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); next(); }
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev(); }
+    });
+
+    // 누르기: 왼쪽 1/3 → 이전, 나머지 → 다음 / 밀기: 좌우 스와이프
+    let sx = null, sy = null;
+    tap.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
+    tap.addEventListener('pointerup', (e) => {
+      if (sx === null) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { dx < 0 ? next() : prev(); return; }
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+        const r = tap.getBoundingClientRect();
+        (cur > 0 && e.clientX - r.left < r.width / 3) ? prev() : next();
+      }
+    });
+
+    // 화면 크기에 맞게 책 크기 맞추기
+    function fit() {
+      const r = stage.getBoundingClientRect();
+      const W = r.width - 40, H = r.height - (cur === 0 ? 70 : 24);
+      let w = Math.min(W, H * aspect); if (w < 120) w = 120;
+      book.style.width = w + 'px'; book.style.height = (w / aspect) + 'px';
+    }
+    addEventListener('resize', fit); fit();
+
+    // 전체 화면
+    const fsOk = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+    if (!fsOk) $('fsBtn').hidden = true;
+    $('fsBtn').onclick = () => {
+      const d = document, el = d.documentElement;
+      if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+      else (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    };
+
+    update();
+  }
+
+  function showError() {
+    const r = $('reader'); r.hidden = false;
+    r.innerHTML = '<div class="errorbox"><div style="font-size:40px">📕</div><p>책 링크가 올바르지 않아요.<br>선생님께 NFC 태그를 다시 확인해 달라고 해 주세요.</p></div>';
+  }
+
+  /* ── 시작: 주소에 #b= 가 있으면 읽기 전용, 없으면 만들기 ── */
+  const m = location.hash.match(/[#&]b=([A-Za-z0-9_-]+)/);
+  if (m) { try { initReader(decodeBook(m[1])); } catch { showError(); } }
+  else initMaker();
+  addEventListener('hashchange', () => location.reload());
+})();
+</script>
+</body>
+</html>
