@@ -457,43 +457,58 @@ details.how ol{margin:8px 0 0;padding-left:20px;line-height:1.7}
 
       const base = location.href.split('#')[0].split('?')[0];
       currentUrl = base + '#b=' + encodeBook({ path: c.path, title, author, pages, ratio: state.ratio, color: state.color, mode: state.mode });
-      const q = $('qr'); q.innerHTML = '';
-      try { const qr = qrcode(0, 'M'); qr.addData(currentUrl); qr.make(); q.innerHTML = qr.createSvgTag(4, 8); q.hidden = false; $('qrDownBtn').hidden = false; }
-      catch { q.hidden = true; $('qrDownBtn').hidden = true; }
 
       $('result').hidden = false;
       $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
       lastSubmission = { grade, cls, num, name: author, title, pages,
-        canva: `https://www.canva.com/design/${c.path}/view`, book: currentUrl };
-      sendToSheet();
+        canva: `https://www.canva.com/design/${c.path}/view`, book: currentUrl, site: base };
+      // 시트가 연결돼 있으면 짧은 링크(…/#k=코드)를 받아서 QR로, 아니면 긴 링크로 QR
+      if (SHEET_URL) { showQR(''); sendToSheet(); } else showQR(currentUrl);
     });
 
-    /* ── 선생님 구글 시트로 제출 ── */
+    /* ── QR 보여 주기 (url 이 비면 숨김) ── */
+    let qrUrl = '';
+    function showQR(url) {
+      qrUrl = url;
+      const q = $('qr'); q.innerHTML = '';
+      let ok = false;
+      if (url) { try { const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); q.innerHTML = qr.createSvgTag(5, 8); ok = true; } catch {} }
+      q.hidden = !ok; $('qrDownBtn').hidden = !ok;
+    }
+
+    /* ── 선생님 구글 시트로 제출 → 짧은 코드 받기 ── */
     let lastSubmission = null, sending = false;
     async function sendToSheet() {
       const box = $('sheetMsg');
       if (!SHEET_URL || !lastSubmission) { box.hidden = true; return; }
       if (sending) return; sending = true;
+      const sub = lastSubmission;
       box.hidden = false; box.className = 'sheet-msg'; box.textContent = '📤 선생님께 제출하는 중…';
       try {
-        const res = await fetch(SHEET_URL, { method: 'POST', body: JSON.stringify(lastSubmission) }); // text/plain 이라 바로 보낼 수 있어요
+        const res = await fetch(SHEET_URL, { method: 'POST', body: JSON.stringify(sub) }); // text/plain 이라 바로 보낼 수 있어요
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || '저장 실패');
+        if (sub !== lastSubmission) return; // 그새 다시 눌렀으면 새 결과를 기다려요
         box.className = 'sheet-msg ok';
         box.textContent = data.updated ? '✅ 선생님께 다시 제출했어요. (전에 낸 내용이 새 내용으로 바뀌었어요)' : '✅ 선생님께 제출했어요!';
+        showQR(data.code ? sub.site + '#k=' + data.code : sub.book);
       } catch (e) {
         box.className = 'sheet-msg err';
         box.innerHTML = '⚠️ 제출이 안 됐어요. 인터넷을 확인하고 다시 눌러 보세요. <button type="button">다시 제출</button>';
         box.querySelector('button').onclick = sendToSheet;
-      } finally { sending = false; }
+        showQR('');
+      } finally {
+        sending = false;
+        if (sub !== lastSubmission) sendToSheet();
+      }
     }
 
     /* ── QR코드 사진(PNG) 저장: QR 아래에 책 제목과 학년·반·번호·이름을 함께 넣어요 ── */
     $('qrDownBtn').onclick = async () => {
-      const s = lastSubmission; if (!s) return;
+      const s = lastSubmission; if (!s || !qrUrl) return;
       try { await document.fonts.ready; } catch {}
-      const qr = qrcode(0, 'M'); qr.addData(currentUrl); qr.make();
+      const qr = qrcode(0, 'M'); qr.addData(qrUrl); qr.make();
       const n = qr.getModuleCount(), cell = 12, pad = cell * 4, size = n * cell + pad * 2, textH = 120;
       const cv = document.createElement('canvas'); cv.width = size; cv.height = size + textH;
       const ctx = cv.getContext('2d');
@@ -674,9 +689,35 @@ details.how ol{margin:8px 0 0;padding-left:20px;line-height:1.7}
     r.innerHTML = '<div class="errorbox"><div style="font-size:40px">📕</div><p>책 링크가 올바르지 않아요.<br>선생님께 NFC 태그를 다시 확인해 달라고 해 주세요.</p></div>';
   }
 
-  /* ── 시작: 주소에 #b= 가 있으면 읽기 전용, 없으면 만들기 ── */
+  /* ── 짧은 링크(#k=코드): 선생님 시트에서 책 정보를 찾아와요 ── */
+  async function openShort(code) {
+    const r = $('reader'); r.hidden = false;
+    const stage = $('stage'), bar = $('bar'), top = $('topBtns');
+    const box = document.createElement('div');
+    box.className = 'errorbox';
+    box.innerHTML = '<div class="spin" style="margin:0 auto 14px"></div><p>책을 불러오는 중…</p>';
+    stage.hidden = bar.hidden = top.hidden = true; r.appendChild(box);
+    try {
+      const res = await fetch(SHEET_URL + '?k=' + encodeURIComponent(code));
+      const data = await res.json();
+      if (!data.ok || !data.b) throw new Error('notfound');
+      const book = decodeBook(data.b);
+      box.remove(); stage.hidden = bar.hidden = top.hidden = false;
+      initReader(book);
+    } catch (e) {
+      if (e && e.message === 'notfound') { box.remove(); showError(); return; }
+      box.innerHTML = '<div style="font-size:40px">📶</div><p>책을 불러오지 못했어요.<br>인터넷 연결을 확인해 주세요.</p>'
+        + '<p><button type="button" style="border:1.5px solid currentColor;background:transparent;color:inherit;border-radius:99px;padding:10px 18px;font-size:15px;cursor:pointer">다시 불러오기</button></p>';
+      box.querySelector('button').onclick = () => location.reload();
+    }
+  }
+
+  /* ── 시작: #b= 면 바로 읽기, #k= 면 시트에서 찾아서 읽기, 없으면 만들기 ── */
   const m = location.hash.match(/[#&]b=([A-Za-z0-9_-]+)/);
+  const k = location.hash.match(/[#&]k=([A-Za-z0-9]{4,8})/);
   if (m) { try { initReader(decodeBook(m[1])); } catch { showError(); } }
+  else if (k && SHEET_URL) openShort(k[1].toLowerCase());
+  else if (k) showError();
   else initMaker();
   addEventListener('hashchange', () => location.reload());
 })();
